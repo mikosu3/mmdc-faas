@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --infer-origin-from-routes=false",
     "build:client": "esbuild src/client/app.ts --bundle --minify --target=es2022 --outfile=public/app.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client && tsc --noEmit -p e2e",
     "lint": "biome lint --error-on-warnings",

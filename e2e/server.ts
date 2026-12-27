@@ -15,6 +15,7 @@ for (const args of [
   if (status !== 0) process.exit(1)
 }
 
-const server = spawn(process.execPath, wrangler('dev', '--port', process.argv[2]!, '--inspector-port', '0', '--env-file', '.dev.vars.example'), { stdio: 'inherit', env })
+// 独自ドメインの設定(routes)があっても、localhostのまま動かす
+const server = spawn(process.execPath, wrangler('dev', '--infer-origin-from-routes=false', '--port', process.argv[2]!, '--inspector-port', '0', '--env-file', '.dev.vars.example'), { stdio: 'inherit', env })
 server.on('exit', (code) => process.exit(code ?? 1))
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => server.kill())
