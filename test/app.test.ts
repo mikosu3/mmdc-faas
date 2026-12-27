@@ -606,6 +606,35 @@ describe('Wantedになる人数の数え方', () => {
   })
 })
 
+describe('4バイト文字(MySQLのutf8mb4に相当)', () => {
+  // 絵文字、結合した絵文字、第3・第4水準の漢字
+  const MB4 = '😀👨‍👩‍👧𠮷𩸽'
+  it('作者・クレジット・備考・お知らせ・ユーザー名に保存でき、そのまま表示されること', async () => {
+    const admin = await login({ admin: true })
+    await admin.post(`/credits/new/${await createWanted()}`, { ...creditInput, name: `名前${MB4}`, description: `備考${MB4}`, author_names: `作者${MB4}` })
+    await admin.post('/infos', { date: '2026-01-01', title: `題${MB4}`, note: `本文${MB4}` })
+    await admin.post(`/users/${admin.id}`, { name: `利用者${MB4}` })
+    expect(await all('SELECT name, description FROM credits')).toEqual([{ name: `名前${MB4}`, description: `備考${MB4}` }])
+    expect(await all('SELECT name, disp_name FROM authors')).toEqual([{ name: `作者${MB4}`, disp_name: `作者${MB4}` }])
+    expect(await all('SELECT title, note FROM infos')).toEqual([{ title: `題${MB4}`, note: `本文${MB4}` }])
+    expect(await all('SELECT name FROM users')).toEqual([{ name: `利用者${MB4}` }])
+    const [credit] = await all('SELECT id FROM credits')
+    const html = await (await admin.get(`/credits/${credit.id}/edit`)).text()
+    for (const text of [`名前${MB4}`, `備考${MB4}`, `作者${MB4}`]) expect(html).toContain(text)
+  })
+  it('4バイト文字で検索でき、別の絵文字とは区別すること', async () => {
+    const user = await login()
+    for (const name of ['寿司🍣', 'ビール🍺']) expect((await user.post('/authors', { ...authorInput, name })).status).toBe(303)
+    expect(await (await user.get(`/authors?${new URLSearchParams({ 'q[name_cont]': '🍣' })}`)).text()).toContain('1〜1件 / 1件')
+  })
+  it.each(['xml', 'mpj'])('%sのファイル名・フォルダ名に使われていても、照合してWantedになること', async (ext) => {
+    const { bytes } = FORMATS.find((format) => format.ext === ext)!
+    for (let i = 0; i < 3; i++) await upload(await login(), `動画${MB4}`, { [`${MB4}.${ext}`]: bytes(`${MB4}\\𠮷野😀.pmx`, `${MB4}\\𠮷野${i}🍺.pmx`) })
+    expect(await all('SELECT folder_name, file_name FROM wanteds')).toEqual([{ folder_name: MB4, file_name: '𠮷野😀.pmx' }])
+    expect(await all('SELECT DISTINCT v.name, e.original_name FROM videos v JOIN emms e ON e.video_id = v.id')).toEqual([{ name: `動画${MB4}`, original_name: `${MB4}.${ext}` }])
+  })
+})
+
 describe('お知らせ・ユーザー管理', () => {
   it('管理者がお知らせを登録・更新・削除できること', async () => {
     const admin = await login({ admin: true })

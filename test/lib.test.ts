@@ -216,6 +216,11 @@ describe('ダンプ変換', () => {
       { id: 8, screen_name: 'c', name: null, is_admin: 0, is_ban: 1 },
     ])
   })
+  it('4バイト文字を壊さずに移行できること', async () => {
+    const { sql } = convert("INSERT INTO `infos` (`id`, `date`, `title`, `note`, `lock_version`, `created_at`, `updated_at`) VALUES (1,'2018-01-01','😀𠮷','本文🍣',0,'2018-01-01 00:00:00','2018-01-01 00:00:00');")
+    for (const statement of sql) await all(statement)
+    expect(await all('SELECT title, note, hex(title) AS bytes FROM infos')).toEqual([{ title: '😀𠮷', note: '本文🍣', bytes: 'F09F9880F0A0AEB7' }])
+  })
   it('D1の上限(100KB)に収まるよう文を分けること', () => {
     const rows = Array.from({ length: 3000 }, (_, i) => `(${i},'${'あ'.repeat(30)}','n','a','all','2018-01-01 00:00:00','2018-01-01 00:00:00')`)
     const { sql } = convert(`INSERT INTO \`musts\` (\`id\`, \`video\`, \`name\`, \`author_name\`, \`category\`, \`created_at\`, \`updated_at\`) VALUES ${rows.join(',')};`)
