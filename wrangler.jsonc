@@ -6,8 +6,8 @@
   "assets": { "directory": "./public" },
   "build": { "command": "npm run build:client", "watch_dir": "src" },
   "d1_databases": [
-    // デプロイ前に `wrangler d1 create mmdc` で得た database_id を追記する
-    { "binding": "DB", "database_name": "mmdc", "migrations_dir": "migrations" }
+    // preview_database_idはローカル開発用のDBの名前(本番のDBとは別)
+    { "binding": "DB", "database_name": "mmdc", "migrations_dir": "migrations", "database_id": "aec74602-0b92-4090-a5c9-14eee0902f68", "preview_database_id": "DB" }
   ],
   "observability": { "enabled": true }
 }
