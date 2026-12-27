@@ -13,7 +13,8 @@ const TABLES = 'sessions histories infos musts mmd_objects emms videos authors_c
 
 export async function resetDb() {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS)
-  await env.DB.batch(TABLES.map((table) => env.DB.prepare(`DELETE FROM ${table}`)))
+  // mustsのうち、マイグレーションで登録した行(id = 1000)は残す
+  await env.DB.batch(TABLES.map((table) => env.DB.prepare(`DELETE FROM ${table}${table === 'musts' ? " WHERE id <> 1000" : ''}`)))
 }
 
 export const all = async <T = any>(sql: string, ...binds: unknown[]) => (await env.DB.prepare(sql).bind(...binds).all<T>()).results

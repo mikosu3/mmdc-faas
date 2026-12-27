@@ -293,6 +293,58 @@ describe('動画情報', () => {
     )
     expect(strFromU8(zip['tree.txt']!)).toBe('sm1 sm2 im9')
   })
+  describe('アップローダーの必須クレジット', () => {
+    const BOWLROLL = 'BowlRoll,BowlRoll,im4855495,,○'
+    async function downloadZip(user: Client, files: Record<string, Uint8Array>) {
+      const video = await upload(user, '動画', files)
+      const zip = unzipSync(new Uint8Array(await (await user.get(`/videos/${video}/zip`)).arrayBuffer()))
+      return { lines: decodeSjis(zip['credit.csv']!).trimEnd().split('\n'), tree: strFromU8(zip['tree.txt']!) }
+    }
+    /** 指定したURLのクレジットが付いたm/a.pmxを使う動画の、credit.csvの行とtree.txt */
+    async function download(url: string, files: Record<string, Uint8Array> = { 'a.emm': emmBytes('m\\a.pmx') }) {
+      const user = await login()
+      expect((await user.post(`/credits/new/${await createWanted('a.pmx', 'm')}`, { ...creditInput, url })).status).toBe(303)
+      return downloadZip(user, files)
+    }
+    it.each(['https://bowlroll.net/file/1', 'http://www.BowlRoll.net/file/1'])('URLにbowlroll.netが含まれるとき、BowlRollを1行だけ追加すること: %s', async (url) => {
+      const { lines, tree } = await download(url)
+      expect(lines.filter((line) => line === BOWLROLL)).toHaveLength(1)
+      expect(tree).toBe('im4855495 im9')
+    })
+    it('ほかの必須クレジットの後に、emmでもmpjでも追加すること', async () => {
+      await all(`INSERT INTO musts (id, video, name, author_name, category, created_at, updated_at) VALUES (2000, 'sm2', 'MMDC', 'みこす', 'all', '', '')`)
+      const { lines } = await download('https://bowlroll.net/file/1', { 'a.emm': emmBytes('m\\a.pmx'), 'a.mpj': mpjBytes('m\\a.pmx') })
+      expect(lines.slice(1)).toEqual(['MMDC,みこす,sm2,,○', BOWLROLL, 'モデル,作者1/作者2,im9,pmx,○'])
+    })
+    it.each(['', 'https://example.com/file/1'])('URLにbowlroll.netが含まれないとき、追加しないこと: 「%s」', async (url) => {
+      const { lines, tree } = await download(url)
+      expect(lines).toHaveLength(2)
+      expect(tree).toBe('im9')
+    })
+    it('備考にだけbowlroll.netが含まれるとき、追加しないこと', async () => {
+      const user = await login()
+      await user.post(`/credits/new/${await createWanted('a.pmx', 'm')}`, { ...creditInput, description: 'https://bowlroll.net/file/1' })
+      const { lines } = await downloadZip(user, { 'a.emm': emmBytes('m\\a.pmx') })
+      expect(lines).not.toContain(BOWLROLL)
+    })
+    it('含まれるクレジットと含まれないクレジットが混ざっているとき、1行だけ追加すること', async () => {
+      const user = await login()
+      const urls = { 'a.pmx': 'https://bowlroll.net/file/1', 'b.pmx': 'https://bowlroll.net/file/2', 'c.pmx': 'https://example.com/', 'd.pmx': '' }
+      for (const [name, url] of Object.entries(urls)) await user.post(`/credits/new/${await createWanted(name, 'm')}`, { ...creditInput, name, url })
+      const { lines } = await downloadZip(user, { 'a.emm': emmBytes(...Object.keys(urls).map((name) => `m\\${name}`)) })
+      expect(lines.filter((line) => line === BOWLROLL)).toHaveLength(1)
+      expect(lines).toHaveLength(6)
+    })
+    it('BowlRollのクレジットがあっても、その動画で使っていなければ追加しないこと', async () => {
+      const { lines } = await download('https://bowlroll.net/file/1', { 'a.emm': emmBytes('m\\other.pmx') })
+      expect(lines.slice(1)).toEqual(['other.pmx,,,pmx,×'])
+    })
+    it('ほかのアップローダーも、mustsに行を足すだけで追加できること', async () => {
+      await all(`INSERT INTO musts (video, name, author_name, category, url_keyword, created_at, updated_at) VALUES ('im1', '別サイト', '運営', 'uploader', 'example.com', '', '')`)
+      const { lines } = await download('https://example.com/file/1')
+      expect(lines.slice(1)).toEqual(['別サイト,運営,im1,,○', 'モデル,作者1/作者2,im9,pmx,○'])
+    })
+  })
   it('各形式のファイルをまとめて登録し、CSVに出力できること', async () => {
     const user = await login()
     const names = ['sample.emm', 'single.xml', 'single.mpj', 'multi.xml', 'multi.mpj']

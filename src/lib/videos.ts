@@ -106,16 +106,20 @@ export async function buildCreditZip(db: D1Database, videoId: number): Promise<U
       `SELECT DISTINCT c.distribution FROM emms e ${JOIN_CREDITS}
         WHERE e.video_id = ? AND c.distribution <> '' ORDER BY c.distribution`,
     ).bind(videoId),
-    db.prepare('SELECT * FROM musts ORDER BY id'),
+    db.prepare(
+      `SELECT must.*, EXISTS (SELECT 1 FROM emms e ${JOIN_CREDITS}
+                WHERE e.video_id = ? AND must.url_keyword <> '' AND instr(lower(c.url), lower(must.url_keyword)) > 0) AS url_used
+         FROM musts must ORDER BY must.category = 'uploader', must.id`,
+    ).bind(videoId),
   ])).map((result) => result.results) as [
     { original_name: string }[],
     { model_name: string; disp_name: string | null; distribution: string | null; extension: string; resolved: number }[],
     { distribution: string }[],
-    { name: string; author_name: string; video: string; category: string }[],
+    { name: string; author_name: string; video: string; category: string; url_used: number }[],
   ]
-  // 使用ツール(MMD/MMM)に応じた必須クレジット
+  // 使用ツール(MMD/MMM)と、配布先のアップローダーに応じた必須クレジット
   const categories = new Set(['all', ...emms.map((emm) => (extname(emm.original_name) === '.emm' ? 'mmd' : 'mmm'))])
-  const musts = allMusts.filter((must) => categories.has(must.category))
+  const musts = allMusts.filter((must) => (must.category === 'uploader' ? must.url_used : categories.has(must.category)))
 
   const lines = [
     ['名前', '作者', '配布先', '拡張子', 'ステータス'],
