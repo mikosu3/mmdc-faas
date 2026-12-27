@@ -4,7 +4,7 @@ import type { Ctx, User } from '../env.ts'
 import { type Flash, takeFlash } from '../lib/session.ts'
 import { formatJst, startOfTodayUtc } from '../lib/time.ts'
 import { Bootstrap } from './bootstrap.tsx'
-import { Icon, number, truncate } from './parts.tsx'
+import { External, Icon, number, truncate } from './parts.tsx'
 
 type History = { id: number; link: string | null; item: string; item_name: string; is_create: number; created_at: string }
 
@@ -144,7 +144,7 @@ function Layout(props: { user: User | null; path: string; side: Side; flash: Fla
           </div>
         </div>
         <footer class="footer">
-          <p class="small">© 2016 MMDC powered by Tiger Star System</p>
+          <p class="small">© 2016 MMDC powered by <External href="https://tiger-star.net/">Tiger Star System</External></p>
         </footer>
       </body>
     </html>
