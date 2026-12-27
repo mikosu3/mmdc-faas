@@ -1,5 +1,7 @@
 # MMDクレジット(サーバーレス版)
 
+[![CI](https://github.com/mikosu3/mmdc-faas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mikosu3/mmdc-faas/actions/workflows/ci.yml)
+
 MikuMikuDanceで利用したモデルやアクセサリの情報をまとめるサービスです。
 Rails版 [mmdc](https://github.com/mikosu3/mmdc) をTypeScriptで書き直し、Cloudflare Workersで動かします。
 
