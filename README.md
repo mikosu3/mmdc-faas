@@ -80,3 +80,10 @@ for f in dump/d1/*.sql; do npx wrangler d1 execute DB --remote --file="$f" || br
 旧サーバーの `save_dir_path` にあるアップロード済みファイルは移行不要です。必要な情報はDBに入っています。
 
 ダンプには利用者の情報が含まれます。`dump/` とリポジトリ直下の `*.sql` はgitの対象外ですが、作業後は削除してください。
+
+## ライセンス
+
+ソースコードは [MIT License](LICENSE) です。
+
+**イラスト・アイコンなどの画像(`public/images/` と `public/favicon.ico`)はMIT Licenseの対象外です。** 画像の再配布や、ほかの用途での利用は許可していません。フォークして公開する場合は、別の画像に差し替えてください。
+各サービスのロゴの権利は、それぞれの権利者にあります。
