@@ -63,24 +63,6 @@ npx wrangler d1 execute DB --remote --command "SELECT id, screen_name, name FROM
 権限を外すときは `is_admin = 0` にします。どちらも、次に画面を開いたときから反映されます。
 ローカルのDBを変更するときは `--remote` を `--local` に変えてください。旧環境からデータを移行した場合、管理者の権限も引き継がれます。
 
-## 旧環境からのデータ移行
-
-旧サービスへの書き込みを止めてから実施します。移行先は `db:migrate:remote` を済ませた空のDBにしてください(`seeds/dev.sql` は流さない)。
-
-```sh
-# 旧サーバー
-mysqldump --default-character-set=utf8 --single-transaction <DB名> > mmdc.sql
-
-# 手元。テーブルごとのSQLが dump/d1 に参照順の連番で出力される
-npm run convert-dump -- mmdc.sql
-for f in dump/d1/*.sql; do npx wrangler d1 execute DB --remote --file="$f" || break; done
-```
-
-変換時に表示される件数と、移行後の `SELECT COUNT(*)` が一致することを確認します。
-旧サーバーの `save_dir_path` にあるアップロード済みファイルは移行不要です。必要な情報はDBに入っています。
-
-ダンプには利用者の情報が含まれます。`dump/` とリポジトリ直下の `*.sql` はgitの対象外ですが、作業後は削除してください。
-
 ## ライセンス
 
 ソースコードは [MIT License](LICENSE) です。
