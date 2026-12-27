@@ -1,0 +1,14 @@
+node_modules/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+.env*
+/public/app.js
+/dump/
+# 本番DBのダンプ(個人情報を含む)を誤ってコミットしないため
+/*.sql
+*.sql.gz
+*.log
+# 公開しない開発用の資料
+/CLAUDE.md
+/docs/replacement-notes.md

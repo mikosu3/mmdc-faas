@@ -1,0 +1,42 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MMProject Version="1.0">
+  <KeyFPS>30</KeyFPS>
+  <PathType>True</PathType>
+  <BackgroundColor A="1" R="1" G="1" B="1" />
+  <Models>
+    <Project GUID="00000000-0000-4000-8000-000000000000" ID="0" />
+    <Camera GUID="00000000-0000-4000-8000-000000000001" ID="1" MAIN="True" />
+    <Model GUID="00000000-0000-4000-8000-000000000002" ID="2">
+      <File ModelFileName="">D:\mmd\UserFile\Model\架空モデルＢ\モデルＢ_私服.pmx</File>
+      <Position X="0" Y="0" Z="0" />
+      <AppendedEffects>
+        <Model ID="1">4</Model>
+        <Material Index="0">4</Material>
+      </AppendedEffects>
+    </Model>
+    <Model GUID="00000000-0000-4000-8000-000000000003" ID="3">
+      <File ModelFileName="">D:\mmd\UserFile\Model\架空モデルＢ\モデルＢ_制服.pmx</File>
+      <Position X="0" Y="0" Z="0" />
+      <AppendedEffects>
+        <Model ID="1">4</Model>
+        <Material Index="0">4</Material>
+      </AppendedEffects>
+    </Model>
+    <Accessory GUID="00000000-0000-4000-8000-000000000004" ID="4">
+      <File ModelFileName="">D:\mmd\UserFile\BackGround\架空の建物ver0.94\本殿\01_天井.x</File>
+      <Position X="0" Y="0" Z="0" />
+      <AppendedEffects>
+        <Model ID="1">4</Model>
+        <Material Index="0">4</Material>
+      </AppendedEffects>
+    </Accessory>
+    <Accessory GUID="00000000-0000-4000-8000-000000000005" ID="5">
+      <File ModelFileName="">D:\mmd\UserFile\BackGround\架空の建物ver0.94\本殿\01_天井.x</File>
+      <Position X="0" Y="0" Z="0" />
+      <AppendedEffects>
+        <Model ID="1">4</Model>
+        <Material Index="0">4</Material>
+      </AppendedEffects>
+    </Accessory>
+  </Models>
+</MMProject>

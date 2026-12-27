@@ -1,0 +1,5 @@
+# .dev.vars にコピーして使用する(コミットしないこと)
+X_CLIENT_ID=
+X_CLIENT_SECRET=
+# localhostでのみ有効。設定すると /auth/dev でこのuidのユーザーとしてログインできる
+DEV_LOGIN_UID=dev-admin

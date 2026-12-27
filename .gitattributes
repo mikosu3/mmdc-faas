@@ -1,0 +1,4 @@
+# 文字コードと改行もテスト対象なので、gitに変換させない
+/test/fixtures/*.emm -text
+/test/fixtures/*.xml -text
+/test/fixtures/*.mpj -text

@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mmdc",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  "build": { "command": "npm run build:client", "watch_dir": "src" },
+  "d1_databases": [
+    // デプロイ前に `wrangler d1 create mmdc` で得た database_id を追記する
+    { "binding": "DB", "database_name": "mmdc", "migrations_dir": "migrations" }
+  ],
+  "observability": { "enabled": true }
+}

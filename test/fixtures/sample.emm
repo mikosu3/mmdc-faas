@@ -1,0 +1,27 @@
+[Info]
+Version = 3
+
+[Object]
+Pmd1 = UserFile\Model\架空モデルＡ_v1.0\表示ソフト.pmx
+Acs2 = UserFile\BackGround\テスト背景\教室#1.x
+Pmd3 = UserFile\Model\ﾃｽﾄ・ﾛﾎﾞ ver1.2【配布用】\ﾛﾎﾞ(軽量版).pmd
+Pmd4 = UserFile\Model\架空モデルＡ_v1.0\表示ソフト.pmx
+Acs5 = UserFile\MME\TestGlow_v1\TestGlow.x
+
+[Effect]
+Default = none
+Pmd1 = UserFile\MME\TestToon\toon.fx
+Pmd1.show = true
+Pmd1[2] = UserFile\MME\TestToon\toon.fx
+Pmd1[3] = UserFile\MME\TestToon\Shadow.fx
+Pmd1[4].show = false
+Acs2 = none
+Acs5.show = true
+
+[Effect@TestGlowRT]
+Owner = Acs5
+Acs2.show = false
+Pmd1 = UserFile\MME\TestGlow_v1\TestGlow_Object.fxsub
+Pmd1[0] = none
+Pmd1[0].show = false
+
