@@ -18,7 +18,8 @@
     "db:seed:local": "wrangler d1 execute DB --local --file=seeds/dev.sql",
     "db:seed:ranking": "wrangler d1 execute DB --local --file=seeds/dev-ranking.sql",
     "convert-dump": "tsx scripts/convert-dump.ts",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "deploy:monitor": "wrangler deploy --config monitor/wrangler.jsonc"
   },
   "dependencies": {
     "fflate": "^0.8.4",

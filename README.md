@@ -51,6 +51,15 @@ npm run test:e2e                      # ブラウザテスト(ファイルのド
 
 `DEV_LOGIN_UID` は本番に設定しないでください。
 
+## 死活監視
+
+サイト本体とは別のWorker(`monitor/`)が5分ごとにトップページを確認し、2回続けて失敗したときと復旧したときにメールで知らせます。
+
+1. Cloudflareの管理画面のEmail Serviceで、送信元のドメインをEmail Sendingに登録する
+2. `npx wrangler kv namespace create mmdc-monitor-state` を実行し、表示された `id` を `monitor/wrangler.jsonc` に書く。`TARGET_URL` と `ALERT_FROM` も環境に合わせる
+3. `npm run deploy:monitor`
+4. `npx wrangler secret put ALERT_TO --config monitor/wrangler.jsonc` で通知先のメールアドレスを登録する
+
 ## 管理者の設定
 
 管理者は、お知らせの登録とユーザーの管理(BANなど)ができます。権限は画面からは変更できないため、DBを直接変更します。
