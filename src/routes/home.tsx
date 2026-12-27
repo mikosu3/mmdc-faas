@@ -107,12 +107,12 @@ async function top(c: Ctx) {
       <h2>ソースコードについて</h2>
       <div class="d-flex">
         <div class="flex-shrink-0 me-2">
-          <External href="https://github.com/mikosu3/mmdc">
+          <External href="https://github.com/mikosu3/mmdc-faas">
             <img src="/images/GitHub-Mark-64px.png" width="32" height="32" alt="GitHub" class="rounded-circle" />
           </External>
         </div>
         <div class="flex-grow-1">
-          <External href="https://github.com/mikosu3/mmdc">GitHub</External>にてソースコードを公開しています。
+          <External href="https://github.com/mikosu3/mmdc-faas">GitHub</External>にてソースコードを公開しています。
           <br />
           よりよいシステムになるよう皆様からのプルリクエストお待ちしています。
         </div>
