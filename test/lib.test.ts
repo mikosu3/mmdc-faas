@@ -187,7 +187,7 @@ describe('ダンプ変換', () => {
   const convert = (dump: string) => {
     const out: string[] = []
     const converter = new DumpConverter((_, sql) => out.push(sql))
-    dump.split('\n').forEach((line) => converter.line(line))
+    for (const line of dump.split('\n')) converter.line(line)
     return { sql: out, counts: converter.counts }
   }
   const users = `CREATE TABLE \`users\` (

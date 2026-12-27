@@ -2,6 +2,7 @@ export type Errors = string[]
 
 /** http(s)で、「.」を含むドメイン名を持つURLか。日本語ドメインやポート番号も可。旧版で登録できたURLはすべて通る */
 function isWebUrl(value: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字を含むURLを拒否するため
   if (!/^https?:\/\/[^\s/?#]+/i.test(value) || /[\u0000-\u001F\u007F]/.test(value) || !URL.canParse(value)) return false
   const { hostname, username, password } = new URL(value)
   // 「https://有名サイト@別サイト/」のような紛らわしいURLと、IPアドレスは受け付けない

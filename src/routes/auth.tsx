@@ -53,7 +53,7 @@ auth.get('/auth/twitter/callback', async (c) => {
   const code = c.req.query('code')
   if (!code || !state || !verifier || c.req.query('state') !== state) return redirectWith(c, '/', 'alert', 'ログインできませんでした。')
 
-  let profile
+  let profile: Awaited<ReturnType<typeof fetchProfile>>
   try {
     profile = await fetchProfile(c.env.X_CLIENT_ID ?? '', c.env.X_CLIENT_SECRET ?? '', code, verifier, redirectUri(c.req.url))
   } catch (error) {

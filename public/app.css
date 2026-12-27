@@ -19,6 +19,7 @@ h3, .h3 { font-size: 23px; }
 h1, h2, h3, .h3 { margin-top: 22px; margin-bottom: 11px; }
 hr { margin: 22px 0; border-color: #ccc; }
 dd, dd .badge { margin-bottom: 0; }
+/* biome-ignore lint/complexity/noImportantStyles: Bootstrap側の!importantを上書きするため */
 .text-bg-info { color: #fff !important; }
 .btn { white-space: nowrap; }
 .btn-primary { --bs-btn-bg: #2196f3; --bs-btn-border-color: #1791f2; --bs-btn-hover-bg: #0c7cd5; --bs-btn-hover-border-color: #0b76cc; }
@@ -29,9 +30,9 @@ dd, dd .badge { margin-bottom: 0; }
 .table-striped { --bs-table-bg: #f9f9f9; --bs-table-striped-bg: #fff; }
 .table-success { --bs-table-bg: #d8eed9; --bs-table-color: #333; }
 .table-danger { --bs-table-bg: #fff5f4; --bs-table-color: #333; }
+.form-control { border-color: #ccc; }
 .card, .form-control, .form-control:focus { background-color: #fff; }
 .card > .table { margin-bottom: 0; --bs-table-bg: #fff; }
-.form-control { border-color: #ccc; }
 .col-form-label { font-weight: bold; }
 
 body {

@@ -28,12 +28,15 @@ npm run dev
 npm test                              # 全テスト
 npx vitest run test/lib.test.ts       # ファイル単位
 npx vitest run -t 'zipの内容'          # テスト名で絞り込み
+npm run lint                          # Biome
 npm run typecheck
 npm run test:e2e                      # ブラウザテスト(ファイルのドラッグ＆ドロップ)
 ```
 
 ブラウザテストは、パソコンに入っているブラウザ(WindowsはEdge、それ以外はChrome)を使います。
 環境変数 `E2E_CHANNEL` で変更できます。専用のDBを使うため、開発用のDBには影響しません。
+
+`main` へのプッシュとプルリクエストでは、GitHub Actionsが同じ確認を自動で行います([ci.yml](.github/workflows/ci.yml))。
 
 ## デプロイ
 

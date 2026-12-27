@@ -417,7 +417,7 @@ const MMM_SAMPLES: [string, Sample['objects']][] = [
     ],
   ],
 ]
-const mmmSamples = (ext: string): Sample[] => MMM_SAMPLES.map(([name, objects]) => ({ name: name + '.' + ext, objects }))
+const mmmSamples = (ext: string): Sample[] => MMM_SAMPLES.map(([name, objects]) => ({ name: `${name}.${ext}`, objects }))
 
 /** 対応している形式ごとの、ファイルの作り方とtest/fixturesのファイル */
 const FORMATS: { ext: string; bytes: (...paths: string[]) => Uint8Array; samples: Sample[] }[] = [

@@ -5,7 +5,7 @@ const toDb = (date: Date) => date.toISOString().replace('T', ' ').replace('Z', '
 /** DBに保存する現在日時(UTC) */
 export const nowUtc = () => toDb(new Date())
 
-export const parseUtc = (value: string) => new Date(value.replace(' ', 'T') + 'Z')
+export const parseUtc = (value: string) => new Date(`${value.replace(' ', 'T')}Z`)
 
 /** DBのUTC日時を日本時間の 'YYYY/MM/DD HH:MM:SS' にする */
 export function formatJst(value: string): string {
