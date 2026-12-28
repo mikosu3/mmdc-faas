@@ -19,9 +19,7 @@ ranks.get('/', async (c) => {
             <tr class={row.user_id === currentUser(c).id ? 'table-success' : ''}>
               <td class="text-end">{row.rank}</td>
               <td>
-                <External href={xUrl(row.screen_name)}>
-                  {row.name} (@{row.screen_name})
-                </External>
+                {row.name} (<External href={xUrl(row.screen_name)}>@{row.screen_name}</External>)
               </td>
               <td>{number(row.point)}pt</td>
             </tr>

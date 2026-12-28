@@ -94,9 +94,7 @@ async function top(c: Ctx) {
                 <img src={`/images/rank${rank.rank}.png`} class="rounded" width="35" alt={`${rank.rank}位`} />
               </div>
               <div class="flex-grow-1">
-                <External href={xUrl(rank.screen_name)}>
-                  {rank.name} (@{rank.screen_name})
-                </External>
+                {rank.name} (<External href={xUrl(rank.screen_name)}>@{rank.screen_name}</External>)
                 <p>{number(rank.point)}pt</p>
               </div>
             </div>
