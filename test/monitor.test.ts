@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { check, monitor, type MonitorEnv } from '../monitor/index.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import worker, { check, monitor, type MonitorEnv } from '../monitor/index.ts'
 
 const OK = () => new Response('<title>MMDクレジット</title>')
 const ERROR = () => new Response('予期せぬエラーが発生しました。', { status: 500 })
@@ -40,6 +40,15 @@ async function run(responses: (() => Response)[], minutes = 0) {
 }
 
 describe('死活監視', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('定期実行で、設定したURLを確認して状態を保存すること', async () => {
+    const fetch = vi.fn(async (_url: string) => OK())
+    vi.stubGlobal('fetch', fetch)
+    await worker.scheduled({} as ScheduledController, env)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://mmdc.test/'])
+    expect(JSON.parse(store.get('top')!)).toMatchObject({ up: true })
+  })
+
   it('正常な間は通知しないこと', async () => {
     expect(await run([OK])).toBe(1)
     expect(await run([OK], 5)).toBe(1)

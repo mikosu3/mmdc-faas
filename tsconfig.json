@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "monitor", "test", "scripts", "vitest.config.ts"],
+  "include": ["src", "monitor", "test", "vitest.config.ts"],
   "exclude": ["src/client"]
 }

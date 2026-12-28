@@ -30,6 +30,7 @@ npm run dev
 npm test                              # 全テスト
 npx vitest run test/lib.test.ts       # ファイル単位
 npx vitest run -t 'zipの内容'          # テスト名で絞り込み
+npm run test:coverage                 # カバレッジ(ブラウザテストは含まない)
 npm run lint                          # Biome
 npm run typecheck
 npm run test:e2e                      # ブラウザテスト(ファイルのドラッグ＆ドロップ)
@@ -75,7 +76,7 @@ npx wrangler d1 execute DB --remote --command "SELECT id, screen_name, name FROM
 ```
 
 権限を外すときは `is_admin = 0` にします。どちらも、次に画面を開いたときから反映されます。
-ローカルのDBを変更するときは `--remote` を `--local` に変えてください。旧環境からデータを移行した場合、管理者の権限も引き継がれます。
+ローカルのDBを変更するときは `--remote` を `--local` に変えてください。
 
 ## ライセンス
 

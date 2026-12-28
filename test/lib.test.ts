@@ -1,12 +1,11 @@
-import { strToU8 } from 'fflate'
+import { Zlib, strToU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { DumpConverter } from '../scripts/dump.ts'
 import { parsePath, parseUpload } from '../src/lib/parser.ts'
 import { formatNote } from '../src/lib/sanitize.ts'
 import { decodeSjis, encodeSjis } from '../src/lib/sjis.ts'
 import { formatJst, startOfTodayUtc } from '../src/lib/time.ts'
 import { type AuthorInput, type CreditInput, validateAuthor, validateCredit, validateVideoName } from '../src/lib/validate.ts'
-import { all, emmBytes, fixture, mpj, project } from './helpers.ts'
+import { emmBytes, fixture, mpj, project } from './helpers.ts'
 
 const files = (name: string, bytes: Uint8Array) => parseUpload(name, bytes).map((object) => `${object.folder_name}|${object.file_name}|${object.extension}`)
 
@@ -23,13 +22,17 @@ describe('emm解析', () => {
   it('emmではない内容・空・未対応の拡張子はエラーにすること', () => {
     expect(() => files('a.emm', encodeSjis('hello'))).toThrow('emmファイルとして')
     expect(() => files('a.emm', new Uint8Array())).toThrow('空')
-    expect(() => files('a.txt', emmBytes('m\\a.x'))).toThrow('拡張子')
+    for (const name of ['a.txt', 'emm', 'a.']) expect(() => files(name, emmBytes('m\\a.x'))).toThrow('拡張子')
   })
   it('パスの境界条件', () => {
     expect(parsePath('a.pmx')?.folder_name).toBe('.')
     expect(parsePath('/a.pmx')).toBeNull()
     expect(parsePath('m\\.pmx')).toBeNull()
     expect(parsePath('m\\noext')).toBeNull()
+    expect(parsePath('\\')).toBeNull()
+  })
+  it('ファイルとして扱えないパスだけを除くこと', () => {
+    expect(files('a.emm', emmBytes('m\\noext', 'm\\a.pmx'))).toEqual(['m|a.pmx|pmx'])
   })
 })
 
@@ -43,6 +46,26 @@ describe('MMMプロジェクト解析', () => {
     const result = files('p.mpj', mpj(project(many)))
     expect(result).toHaveLength(20000)
     expect(result.at(-1)).toBe('フォルダ19999|モデル19999.pmx|pmx')
+  })
+  it('Shift_JISのxmlを読めること', () => {
+    const sjis = encodeSjis('<?xml version="1.0" encoding="Shift_JIS"?><MMProject><Models><Model><File>C:\\表示\\ソ.pmx</File></Model></Models></MMProject>')
+    expect(files('p.xml', sjis)).toEqual(['表示|ソ.pmx|pmx'])
+  })
+  it('展開すると極端に大きくなるmpjを拒否すること', () => {
+    const parts: Uint8Array[] = [new Uint8Array(36)]
+    const zlib = new Zlib({ level: 1 }, (data) => parts.push(data))
+    zlib.push(strToU8('<MMProject>'))
+    const blank = new Uint8Array(1024 * 1024).fill(0x20)
+    for (let i = 0; i < 101; i++) zlib.push(blank)
+    zlib.push(strToU8('</MMProject>'), true)
+    const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+    let offset = 0
+    for (const part of parts) {
+      bytes.set(part, offset)
+      offset += part.length
+    }
+    expect(bytes.length).toBeLessThan(2 * 1024 * 1024)
+    expect(() => files('p.mpj', bytes)).toThrow('大きすぎます')
   })
   it('壊れたファイルはエラーにすること', () => {
     expect(() => files('p.xml', strToU8('<MMProject><Models>'))).toThrow()
@@ -181,53 +204,7 @@ describe('お知らせ本文', () => {
     expect(html).toContain('<a href="https://example.com/">l</a>')
     expect(html).not.toMatch(/script|onerror|onclick|<img/)
   })
-})
-
-describe('ダンプ変換', () => {
-  const convert = (dump: string) => {
-    const out: string[] = []
-    const converter = new DumpConverter((_, sql) => out.push(sql))
-    for (const line of dump.split('\n')) converter.line(line)
-    return { sql: out, counts: converter.counts }
-  }
-  const users = `CREATE TABLE \`users\` (
-  \`id\` int(11) NOT NULL AUTO_INCREMENT,
-  \`is_admin\` tinyint(1) NOT NULL DEFAULT '0',
-  \`screen_name\` varchar(255) NOT NULL,
-  \`lock_version\` int(11) DEFAULT NULL,
-  \`created_at\` datetime NOT NULL,
-  \`updated_at\` datetime NOT NULL,
-  \`uid\` varchar(255) NOT NULL,
-  \`provider\` varchar(255) NOT NULL,
-  \`name\` varchar(255) DEFAULT NULL,
-  \`is_ban\` tinyint(1) NOT NULL DEFAULT '0',
-  \`auto_login_token\` varchar(255) DEFAULT NULL,
-  PRIMARY KEY (\`id\`)
-) ENGINE=InnoDB;`
-  it('D1に投入でき、文字列が保たれ、ログイントークンは含まれないこと', async () => {
-    const { sql, counts } = convert(
-      `${users}\nINSERT INTO \`users\` VALUES (7,1,'a\\'b;\\\\),(',NULL,'2018-01-01 00:00:00','2018-01-01 00:00:00','42','twitter','みこ\\nす''x',0,'SECRET'),(8,0,'c',0,'2018-01-01 00:00:00','2018-01-01 00:00:00','43','twitter',NULL,1,NULL);\nINSERT INTO \`schema_migrations\` VALUES ('1');`,
-    )
-    expect(counts).toEqual({ users: 2 })
-    expect(sql.join('')).not.toContain('SECRET')
-    for (const statement of sql) await all(statement)
-    expect(await all('SELECT id, screen_name, name, is_admin, is_ban FROM users ORDER BY id')).toEqual([
-      { id: 7, screen_name: "a'b;\\),(", name: "みこ\nす'x", is_admin: 1, is_ban: 0 },
-      { id: 8, screen_name: 'c', name: null, is_admin: 0, is_ban: 1 },
-    ])
-  })
-  it('4バイト文字を壊さずに移行できること', async () => {
-    const { sql } = convert("INSERT INTO `infos` (`id`, `date`, `title`, `note`, `lock_version`, `created_at`, `updated_at`) VALUES (1,'2018-01-01','😀𠮷','本文🍣',0,'2018-01-01 00:00:00','2018-01-01 00:00:00');")
-    for (const statement of sql) await all(statement)
-    expect(await all('SELECT title, note, hex(title) AS bytes FROM infos')).toEqual([{ title: '😀𠮷', note: '本文🍣', bytes: 'F09F9880F0A0AEB7' }])
-  })
-  it('D1の上限(100KB)に収まるよう文を分けること', () => {
-    const rows = Array.from({ length: 3000 }, (_, i) => `(${i},'${'あ'.repeat(30)}','n','a','all','2018-01-01 00:00:00','2018-01-01 00:00:00')`)
-    const { sql } = convert(`INSERT INTO \`musts\` (\`id\`, \`video\`, \`name\`, \`author_name\`, \`category\`, \`created_at\`, \`updated_at\`) VALUES ${rows.join(',')};`)
-    expect(sql.length).toBeGreaterThan(1)
-    for (const statement of sql) expect(new TextEncoder().encode(statement).length).toBeLessThan(100_000)
-  })
-  it('壊れたINSERT文は黙って飛ばさずエラーにすること', () => {
-    expect(() => convert(`${users}\nINSERT INTO \`users\` VALUES (1,'a`)).toThrow()
+  it('コメントを公開しないこと', async () => {
+    expect(await formatNote('本文<!-- 下書き -->')).toBe('<p>本文</p>')
   })
 })

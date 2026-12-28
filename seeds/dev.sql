@@ -1,4 +1,4 @@
--- ローカル開発用。本番のデータはダンプから移行するので流さないこと。
+-- ローカル開発用。本番のDBには流さないこと。
 INSERT INTO users (provider, uid, screen_name, name, is_admin, created_at, updated_at) VALUES
   ('twitter', 'dev-admin', 'dev_admin', '開発管理者', 1, datetime('now'), datetime('now'));
 INSERT INTO musts (video, name, author_name, category, created_at, updated_at) VALUES

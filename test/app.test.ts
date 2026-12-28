@@ -51,15 +51,110 @@ describe('アクセス制御', () => {
     await user.get('/logout')
     expect((await user.get('/videos')).status).toBe(303)
   })
+  describe('セッションの期限', () => {
+    const DAY = 24 * 60 * 60
+    const LIFETIME = 14 * DAY
+    const now = () => Math.floor(Date.now() / 1000)
+    /** 期限までの残り秒数を指定してログインし、画面を1回開く */
+    async function visit(remaining: number) {
+      const user = await login()
+      const expiresAt = now() + remaining
+      await all('UPDATE sessions SET expires_at = ? WHERE user_id = ?', expiresAt, user.id)
+      const response = await user.get('/videos')
+      const [session] = await all<{ expires_at: number }>('SELECT expires_at FROM sessions WHERE user_id = ?', user.id)
+      return { response, before: expiresAt, after: session!.expires_at }
+    }
+    it('前回の延長から1日を過ぎていれば、DBとCookieの期限を14日後に延ばすこと', async () => {
+      const start = now()
+      const { response, after } = await visit(13 * DAY - 60)
+      expect(response.status).toBe(200)
+      expect(after).toBeGreaterThanOrEqual(start + LIFETIME)
+      expect(after).toBeLessThanOrEqual(now() + LIFETIME)
+      expect(response.headers.get('Set-Cookie')).toMatch(/^mmdc_session=token\d+;/)
+      expect(response.headers.get('Set-Cookie')).toContain(`Max-Age=${LIFETIME};`)
+    })
+    it('前回の延長から1日以内なら、期限を書き換えないこと', async () => {
+      const { response, before, after } = await visit(13 * DAY + 60)
+      expect(response.status).toBe(200)
+      expect(after).toBe(before)
+      expect(response.headers.get('Set-Cookie')).toBeNull()
+    })
+    it('期限が切れていれば、延長せず未ログインとして扱うこと', async () => {
+      const { response, before, after } = await visit(-1)
+      expect(response.status).toBe(303)
+      expect(response.headers.get('Location')).toBe('/')
+      expect(after).toBe(before)
+    })
+  })
   it('開発用ログインはlocalhost以外で使えないこと', async () => {
     await all(`INSERT INTO users (provider, uid, screen_name, created_at, updated_at) VALUES ('twitter', 'dev', 'dev', '', '')`)
     expect((await app.request(`${ORIGIN}/auth/dev`, {}, env)).status).toBe(404)
     expect((await app.request('http://localhost:8787/auth/dev', {}, env)).status).toBe(303)
   })
+  it('開発用のユーザーがいなければ、登録方法を案内すること', async () => {
+    expect(flash(await app.request('http://localhost:8787/auth/dev', {}, env))).toContain('db:seed:local')
+    expect(await count('sessions')).toBe(0)
+  })
+  it('未ログインでログアウトしてもエラーにならないこと', async () => {
+    expect((await guest().get('/logout')).headers.get('Location')).toBe('/')
+  })
+  it('存在しないデータの更新は404になること', async () => {
+    const admin = await login({ admin: true })
+    for (const path of ['/authors/99', '/credits/99', '/credits/new/99', '/users/99', '/users/99/ban', '/infos/99']) expect((await admin.post(path)).status).toBe(404)
+    for (const path of ['/users/99/edit', '/infos/99/edit']) expect((await admin.get(path)).status).toBe(404)
+  })
   it('存在しないページは404になること', async () => {
     const user = await login()
     for (const path of ['/nothing', '/home/index.rss', '/home/index.atom', '/infos/99', '/infos/abc']) expect((await guest().get(path)).status).toBe(404)
     for (const path of ['/authors/99/edit', '/credits/99/edit', '/credits/new/99', '/emms/99', '/videos/99/zip']) expect((await user.get(path)).status).toBe(404)
+  })
+})
+
+describe('通知とエラー', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const top = (cookie: string) => app.request(`${ORIGIN}/`, { headers: { Cookie: cookie } }, env)
+
+  it('通知を種類に応じた色で、次の画面に1回だけ表示すること', async () => {
+    const user = await login()
+    const cases = [
+      [await user.post('/authors', authorInput), 'alert-success', '作者情報を登録しました。'],
+      [await user.post('/videos/destroy_all'), 'alert-danger', '削除する動画情報を選択してください。'],
+    ] as const
+    for (const [response, color, message] of cases) {
+      const next = await top(response.headers.get('Set-Cookie')!.split(';')[0]!)
+      const html = await next.text()
+      expect(html).toContain(color)
+      expect(html).toContain(message)
+      expect(next.headers.get('Set-Cookie')).toMatch(/^flash=;.*Max-Age=0/)
+    }
+  })
+  it.each(['broken', '{}', 'null'])('通知のCookieが壊れていても画面を表示すること: %s', async (value) => {
+    const response = await top(`flash=${encodeURIComponent(value)}`)
+    expect(response.status).toBe(200)
+    expect(await response.text()).not.toContain('role="alert"')
+  })
+  it('DBの障害時は、詳細を見せずに500の画面を表示すること', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(env.DB, 'batch').mockRejectedValue(new Error('D1_ERROR: 内部の情報'))
+    const response = await guest().get('/')
+    expect(response.status).toBe(500)
+    const html = await response.text()
+    expect(html).toContain('予期せぬエラーが発生しました。')
+    expect(html).not.toContain('内部の情報')
+    expect(log).toHaveBeenCalled()
+  })
+  it('登録時のDBの障害を、重複と取り違えないこと', async () => {
+    const user = await login()
+    await user.post('/authors', authorInput)
+    const [author] = await all('SELECT id FROM authors')
+    const wanted = await createWanted()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const [path, body] of [['/authors', authorInput], [`/authors/${author.id}`, authorInput], [`/credits/new/${wanted}`, creditInput]] as const) {
+      const batch = vi.spyOn(env.DB, 'batch').mockRejectedValueOnce(new Error('D1_ERROR: timeout'))
+      expect((await user.post(path, body)).status).toBe(500)
+      batch.mockRestore()
+    }
+    expect(await count('credits')).toBe(0)
   })
 })
 
@@ -79,7 +174,7 @@ describe('CDNのCSS', () => {
 
 describe('Xログイン', () => {
   afterEach(() => vi.unstubAllGlobals())
-  async function callback(id: string, mutateState = '') {
+  async function callback(id: string, mutateState = '', failure: { token?: Response; me?: Response } = {}) {
     const start = await app.request(`${ORIGIN}/auth/twitter`, {}, env)
     const url = new URL(start.headers.get('Location')!)
     expect(url.origin + url.pathname).toBe('https://x.com/i/oauth2/authorize')
@@ -87,10 +182,11 @@ describe('Xログイン', () => {
     const cookie = start.headers.get('Set-Cookie')!.split(';')[0]!
     vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
       if (input.endsWith('/token')) {
+        if (failure.token) return failure.token
         expect(new Headers(init.headers).get('Authorization')).toBe(`Basic ${btoa('test-client:test-secret')}`)
         return Response.json({ access_token: 'token' })
       }
-      return Response.json({ data: { id, name: '新しい名前', username: 'renamed' } })
+      return failure.me ?? Response.json({ data: { id, name: '新しい名前', username: 'renamed' } })
     })
     return app.request(`${ORIGIN}/auth/twitter/callback?code=abc&state=${url.searchParams.get('state')}${mutateState}`, { headers: { Cookie: cookie } }, env)
   }
@@ -104,6 +200,26 @@ describe('Xログイン', () => {
   it('初めてのユーザーを一般ユーザーとして登録すること', async () => {
     await callback('43')
     expect(await all('SELECT uid, is_admin FROM users')).toEqual([{ uid: '43', is_admin: 0 }])
+  })
+  it.each([
+    ['トークンの取得', () => ({ token: new Response('', { status: 400 }) })],
+    ['ユーザーの取得', () => ({ me: new Response('', { status: 500 }) })],
+    ['ユーザー情報の内容', () => ({ me: Response.json({ errors: [] }) })],
+  ])('Xとの通信に失敗したら、ログインさせずに知らせること: %s', async (_, failure) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(flash(await callback('42', '', failure()))).toContain('時間を置いてもう一度')
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+    expect(await count('users')).toBe(0)
+    expect(await count('sessions')).toBe(0)
+  })
+  it('ログインを始めた記録がなければ拒否すること', async () => {
+    expect(flash(await guest().get('/auth/twitter/callback?code=abc&state=x'))).toContain('ログインできませんでした')
+  })
+  it('Xの設定がなければ、Xへ移動せずに知らせること', async () => {
+    const response = await app.request(`${ORIGIN}/auth/twitter`, {}, { ...env, X_CLIENT_ID: undefined })
+    expect(response.headers.get('Location')).toBe('/')
+    expect(flash(response)).toContain('ログインの設定が完了していません')
   })
   it('stateが違うときやBAN済みのときはログインさせないこと', async () => {
     await callback('42', 'x')
@@ -140,6 +256,47 @@ describe('作者情報', () => {
     expect((await user.post('/authors', { ...authorInput, name: '' })).status).toBe(422)
     expect(await count('authors')).toBe(1)
     expect(await count('histories')).toBe(1)
+  })
+  it('更新で名前が他の作者と重複するときは更新せず、入力値を保って再表示すること', async () => {
+    const user = await login()
+    for (const name of ['abc', 'xyz']) await user.post('/authors', { ...authorInput, name })
+    const [author] = await all(`SELECT id FROM authors WHERE name = 'xyz'`)
+    const duplicated = await user.post(`/authors/${author.id}`, { ...authorInput, name: 'ABC', twitter: 'keepme' })
+    expect(duplicated.status).toBe(422)
+    const html = await duplicated.text()
+    expect(html).toContain('名前はすでに存在します')
+    expect(html).toContain('value="ABC"')
+    expect(html).toContain('value="keepme"')
+    expect(await all('SELECT name FROM authors ORDER BY id')).toEqual([{ name: 'abc' }, { name: 'xyz' }])
+    expect(await count('histories')).toBe(2)
+  })
+  it('更新の入力エラーでは更新しないこと', async () => {
+    const user = await login()
+    await user.post('/authors', authorInput)
+    const [author] = await all('SELECT id FROM authors')
+    expect((await user.post(`/authors/${author.id}`, { ...authorInput, name: '' })).status).toBe(422)
+    expect(await all('SELECT name FROM authors')).toEqual([{ name: 'ビームマン' }])
+  })
+  it('登録画面を表示し、一覧には登録した連絡先のリンクだけを出すこと', async () => {
+    const user = await login()
+    expect(await (await user.get('/authors/new')).text()).toContain('<form method="post" action="/authors">')
+    const links = ['https://www.nicovideo.jp/user/12', 'https://x.com/beam', 'https://www.pixiv.net/users/34', 'https://example.com/me', 'mailto:beam%40example.com']
+    const shown = async () => {
+      const html = await (await user.get('/authors')).text()
+      return links.filter((link) => html.includes(`href="${link}"`))
+    }
+    await user.post('/authors', authorInput)
+    expect(await shown()).toEqual([])
+    await user.post('/authors', { ...authorInput, name: '連絡先あり', nico: '12', twitter: 'beam', pixiv: '34', url: 'https://example.com/me', email: 'beam@example.com' })
+    expect(await shown()).toEqual(links)
+  })
+  it('ページが多いときは、離れたページを省略すること', async () => {
+    const user = await login()
+    await all(`INSERT INTO authors (name, disp_name, updated_by, created_at, updated_at) SELECT value, value, 1, '', '' FROM json_each(?)`, JSON.stringify(Array.from({ length: 331 }, (_, i) => `author${i}`)))
+    const labels = async (page: number) => [...(await (await user.get(`/authors?page=${page}`)).text()).matchAll(/<li class="page-item[^>]*><[^>]*>([^<]*)</g)].map((match) => match[1]).join(' ')
+    expect(await labels(1)).toBe('1 2 3 4 5 ... › »')
+    expect(await labels(6)).toBe('« ‹ ... 2 3 4 5 6 7 8 9 10 ... › »')
+    expect(await labels(12)).toBe('« ‹ ... 8 9 10 11 12')
   })
   it('使用中の作者は削除できないこと', async () => {
     const user = await login()
@@ -225,6 +382,23 @@ describe('クレジット情報', () => {
     expect(flash(await user.post(`/credits/new/${wanted}`, { ...creditInput, name: '別' }))).toContain('登録済み')
     expect(await all('SELECT name FROM credits')).toEqual([{ name: 'モデル' }])
   })
+  it('入力中に他の人が先に登録したら、後の登録を何も残さず取り消すこと', async () => {
+    const [first, second] = [await login(), await login()]
+    const wanted = await createWanted()
+    // 登録済みかの確認と書き込みの間に、他の人の登録を割り込ませる
+    const batch = env.DB.batch.bind(env.DB)
+    const spy = vi.spyOn(env.DB, 'batch').mockImplementationOnce(async (statements) => {
+      expect((await first.post(`/credits/new/${wanted}`, creditInput)).headers.get('Location')).toBe('/wanteds')
+      return batch(statements) as never
+    })
+    const response = await second.post(`/credits/new/${wanted}`, { ...creditInput, name: '別', author_names: '作者3' }).finally(() => spy.mockRestore())
+    expect(response.headers.get('Location')).toBe('/credits')
+    expect(flash(response)).toContain('登録済み')
+    expect(await all('SELECT name, updated_by FROM credits')).toEqual([{ name: 'モデル', updated_by: first.id }])
+    expect(await all('SELECT name FROM authors ORDER BY id')).toEqual([{ name: '作者1' }, { name: '作者2' }])
+    expect(await count('credit_logs')).toBe(1)
+    expect(await count('histories')).toBe(3)
+  })
   it('入力エラーなら作者も登録しないこと', async () => {
     const user = await login()
     expect((await user.post(`/credits/new/${await createWanted()}`, { ...creditInput, distribution: 'x' })).status).toBe(422)
@@ -234,6 +408,59 @@ describe('クレジット情報', () => {
     const user = await login()
     await user.post(`/credits/new/${await createWanted('<img src=x>.pmx')}`, { ...creditInput, name: '<script>alert(1)</script>' })
     for (const path of ['/credits', '/']) expect(await (await user.get(path)).text()).not.toMatch(/<script>alert|<img src=x>/)
+  })
+  it('登録画面を表示し、登録済みなら編集画面へ送ること', async () => {
+    const user = await login()
+    const wanted = await createWanted()
+    expect(await (await user.get(`/credits/new/${wanted}`)).text()).toContain(`action="/credits/new/${wanted}"`)
+    await user.post(`/credits/new/${wanted}`, creditInput)
+    const [credit] = await all('SELECT id FROM credits')
+    expect((await user.get(`/credits/new/${wanted}`)).headers.get('Location')).toBe(`/credits/${credit.id}/edit`)
+  })
+  it.each([
+    ['sm1', 'https://www.nicovideo.jp/watch/sm1', 'https://ext.nicovideo.jp/thumb/sm1'],
+    ['nm2', 'https://www.nicovideo.jp/watch/nm2', 'https://ext.nicovideo.jp/thumb/nm2'],
+    ['td3', 'https://3d.nicovideo.jp/works/td3', 'https://3d.nicovideo.jp/externals/widget?id=td3'],
+  ])('配布先ID %s の種類に合うリンクと埋め込みを表示すること', async (distribution, link, thumbnail) => {
+    const user = await login()
+    await user.post(`/credits/new/${await createWanted()}`, { ...creditInput, distribution })
+    const [credit] = await all('SELECT id FROM credits')
+    expect(await (await user.get('/credits')).text()).toContain(`href="${link}"`)
+    expect(await (await user.get(`/credits/${credit.id}/edit`)).text()).toContain(`src="${thumbnail}"`)
+  })
+  it('空欄がNULLで、配布先IDの形式も違う古いデータを扱えること', async () => {
+    const user = await login()
+    const [{ id }] = (await all(
+      `INSERT INTO credits (wanted_id, name, distribution, updated_by, created_at, updated_at) VALUES (?, '古い', 'old1', ?, '2018-01-01 00:00:00', '2018-01-01 00:00:00') RETURNING id`,
+      await createWanted(),
+      user.id,
+    )) as [{ id: number }]
+    expect(await (await user.get('/credits')).text()).toContain('<td>old1</td>')
+    const html = await (await user.get(`/credits/${id}/edit`)).text()
+    expect(html).toContain('value="old1"')
+    expect(html).not.toContain('<iframe')
+    expect(html).not.toContain('null')
+    expect(await (await user.get(`/credits/${id}/history`)).text()).toContain('変更履歴はありません。')
+    // NULLと空欄は同じとみなし、作者だけの変更として扱う
+    await all(`UPDATE credits SET distribution = 'sm1'`)
+    expect((await user.post(`/credits/${id}`, { ...creditInput, name: '古い', distribution: 'sm1' })).status).toBe(303)
+    expect(await count('credit_logs')).toBe(0)
+  })
+  it('変更履歴に、消した項目と削除された作者を表示すること', async () => {
+    const user = await login()
+    await user.post(`/credits/new/${await createWanted()}`, { ...creditInput, url: 'https://example.com/' })
+    const [{ id }] = (await all('SELECT id FROM credits')) as [{ id: number }]
+    await user.post(`/credits/${id}`, { ...creditInput, author_names: '作者2' })
+    const [author] = await all(`SELECT id FROM authors WHERE name = '作者1'`)
+    await user.post(`/authors/${author.id}/delete`)
+    const html = await (await user.get(`/credits/${id}/history`)).text()
+    expect(html).toContain('<del>https://example.com/</del></td><td class="">(なし)</td>')
+    expect(html).toContain('<del>(削除された作者)、作者2</del>')
+  })
+  it('検索語が空なら、作者名の候補を返さないこと', async () => {
+    const user = await login()
+    await user.post('/authors', authorInput)
+    for (const query of ['', '?term=', '?term=%20']) expect(await (await user.get(`/credits/autocomplete_author_name${query}`)).json()).toEqual([])
   })
   it('作者名の候補を返すこと', async () => {
     const user = await login()
@@ -252,6 +479,27 @@ describe('動画情報', () => {
     const [emm] = await all('SELECT * FROM emms ORDER BY id')
     expect(emm).toMatchObject({ video_id: video, original_name: '1.emm' })
     expect(await (await user.get(`/emms/${emm.id}`)).text()).toContain('b.pmx')
+  })
+  it('登録画面に、選べる形式と上限を渡すこと', async () => {
+    const html = await (await (await login()).get('/videos/new')).text()
+    expect(html).toContain('accept=".emm,.xml,.mpj"')
+    expect(html).toContain('data-max-files="20" data-max-bytes="31457280"')
+  })
+  it('モデルなどを1つも使っていないファイルは、0件と表示すること', async () => {
+    const user = await login()
+    const video = await upload(user, '空', { 'a.emm': emmBytes() })
+    const zeros = '<td class="text-end">0</td>'.repeat(4)
+    for (const path of ['/videos', `/emms/video/${video}`]) expect(await (await user.get(path)).text()).toContain(zeros)
+  })
+  it('個数か合計サイズの上限を超えたら登録しないこと', async () => {
+    const user = await login()
+    const many = await user.post('/videos', uploadForm('個数', Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`${i}.emm`, emmBytes('m\\a.pmx')]))))
+    expect(many.status).toBe(422)
+    expect(await many.text()).toContain('ファイルは20個までにしてください。')
+    const large = await user.post('/videos', uploadForm('容量', { 'a.emm': new Uint8Array(30 * 1024 * 1024) }))
+    expect(large.status).toBe(413)
+    expect(await large.text()).toContain('ファイルが大きすぎます')
+    expect(await count('videos')).toBe(0)
   })
   it('3人目が同じファイルを使った時点でWantedになること', async () => {
     const users = [await login(), await login(), await login(), await login()]
@@ -646,6 +894,72 @@ describe('お知らせ・ユーザー管理', () => {
     expect(await count('infos')).toBe(1)
     await admin.post(`${location}/delete`)
     expect(await count('infos')).toBe(0)
+  })
+  it('登録画面の日付は、日本時間の今日になっていること', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 1, 15) })
+    try {
+      const html = await (await (await login({ admin: true })).get('/infos/new')).text()
+      expect(html).toContain('<form method="post" action="/infos">')
+      expect(html).toContain('value="2026-01-02"')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('お知らせの入力エラーでは保存せず、入力値を保って再表示すること', async () => {
+    const admin = await login({ admin: true })
+    const created = await admin.post('/infos', { date: '1月1日', title: '', note: '書きかけ' })
+    expect(created.status).toBe(422)
+    const html = await created.text()
+    for (const text of ['日付を入力してください', 'タイトルを入力してください', '書きかけ', 'action="/infos"']) expect(html).toContain(text)
+    expect(await count('infos')).toBe(0)
+
+    const location = (await admin.post('/infos', { date: '2018-01-01', title: '元', note: '' })).headers.get('Location')!
+    const updated = await admin.post(location, { date: '2018-01-01', title: '', note: '書きかけ' })
+    expect(updated.status).toBe(422)
+    expect(await updated.text()).toContain(`action="${location}"`)
+    expect(await all('SELECT title, note FROM infos')).toEqual([{ title: '元', note: '' }])
+  })
+  it('お知らせの登録・編集への入口を、管理者にだけ表示すること', async () => {
+    const admin = await login({ admin: true })
+    const location = (await admin.post('/infos', { date: '2018-01-01', title: '題', note: '本文' })).headers.get('Location')!
+    for (const [path, link] of [['/infos', '/infos/new'], [location, `${location}/edit`]] as const) {
+      expect(await (await admin.get(path)).text()).toContain(`href="${link}"`)
+      for (const other of [guest(), await login()]) expect(await (await other.get(path)).text()).not.toContain(`href="${link}"`)
+    }
+    const html = await (await admin.get(`${location}/edit`)).text()
+    for (const text of [`action="${location}"`, 'value="2018-01-01"', 'value="題"', '本文']) expect(html).toContain(text)
+  })
+  it('本文がNULLのお知らせも表示・編集できること', async () => {
+    const admin = await login({ admin: true })
+    const [info] = await all(`INSERT INTO infos (date, title, note, created_at, updated_at) VALUES ('2018-01-01', '題', NULL, '', '') RETURNING id`)
+    for (const path of [`/infos/${info.id}`, `/infos/${info.id}/edit`]) {
+      const response = await admin.get(path)
+      expect(response.status).toBe(200)
+      expect(await response.text()).not.toContain('null')
+    }
+  })
+  it('トップページに最新の5件を表示し、5件あるときだけ一覧へ案内すること', async () => {
+    const add = (title: string) => all(`INSERT INTO infos (date, title, created_at, updated_at) VALUES ('2018-01-02', ?, '', '')`, title)
+    const top = async () => (await guest().get('/')).text()
+    for (let i = 1; i <= 4; i++) await add(`お知らせ${i}`)
+    expect(await top()).not.toContain('全て見る')
+    for (let i = 5; i <= 6; i++) await add(`お知らせ${i}`)
+    const html = await top()
+    expect(html).toContain('全て見る')
+    expect(html).toContain('2018/01/02')
+    expect([...html.matchAll(/お知らせ(\d)/g)].map((match) => match[1])).toEqual(['6', '5', '4', '3', '2'])
+  })
+  it('ランキングで自分の行だけを強調すること', async () => {
+    const [me, other] = [await login(), await login()]
+    for (const [i, user] of [me, other].entries()) await user.post(`/credits/new/${await createWanted(`${i}.pmx`)}`, creditInput)
+    const html = await (await me.get('/ranks')).text()
+    expect(html.match(/<tr class="table-success">/g)).toHaveLength(1)
+    expect(html.match(/<tr class="">/g)).toHaveLength(1)
+  })
+  it('名前が空のユーザーにも、編集画面へのリンクを表示すること', async () => {
+    const admin = await login({ admin: true })
+    await all(`UPDATE users SET name = ''`)
+    expect(await (await admin.get('/users')).text()).toContain(`<a href="/users/${admin.id}/edit">(名前なし)</a>`)
   })
   it('管理者がユーザーを検索・更新でき、自分はBANできないこと', async () => {
     const admin = await login({ admin: true })

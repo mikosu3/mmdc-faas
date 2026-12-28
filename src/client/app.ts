@@ -131,3 +131,6 @@ if (dropZone && fileInput && fileList && fileError) {
     if (dropZone.contains(event.target as Node)) add([...event.dataTransfer!.files])
   })
 }
+
+// 読み込むとすぐに動く。テストから読み込めるよう、モジュールとして扱わせる
+export {}
