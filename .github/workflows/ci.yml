@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # 本番デプロイの前にdeploy.ymlから呼び出す
+  workflow_call:
 
 permissions:
   contents: read

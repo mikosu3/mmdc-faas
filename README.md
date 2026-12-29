@@ -43,6 +43,8 @@ npm run test:e2e                      # ブラウザテスト(ファイルのド
 
 ## デプロイ
 
+### 初回
+
 1. `npx wrangler login`
 2. `npx wrangler d1 create mmdc` を実行し、表示された `database_id` を `wrangler.jsonc` に書く
 3. `npm run db:migrate:remote`
@@ -51,6 +53,18 @@ npm run test:e2e                      # ブラウザテスト(ファイルのド
 6. `npm run deploy`
 
 `DEV_LOGIN_UID` は本番に設定しないでください。
+
+### 2回目以降
+
+GitHubでリリースを作り、**Publish release** を押すと、そのタグの内容が本番にデプロイされます([deploy.yml](.github/workflows/deploy.yml))。
+CIと同じ確認にすべて通ってから、D1のマイグレーション、デプロイの順に実行します。プレリリースも対象です。下書きの保存だけではデプロイされません。
+`monitor/` は対象外なので、変えたときは `npm run deploy:monitor` を実行してください。
+
+事前に次の設定が必要です。
+
+1. CloudflareでAPIトークンを作る。テンプレート「Edit Cloudflare Workers」に、アカウントの権限「D1: Edit」を加え、対象をこのサイトのアカウントとドメインに絞る
+2. GitHubの Settings → Environments で `production` を作り、デプロイできる対象(Deployment branches and tags)をリリース用のタグ(例: `v*`)に絞る
+3. `production` のEnvironment secretsに `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`(`npx wrangler whoami` で確認できる)を登録する
 
 ## 死活監視
 
