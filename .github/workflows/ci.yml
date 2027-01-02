@@ -48,7 +48,6 @@ jobs:
       - run: npm test
       # デプロイはせず、バンドルできることだけを確かめる
       - run: npx wrangler deploy --dry-run
-      - run: npm run deploy:monitor -- --dry-run
 
   e2e:
     name: ブラウザテスト

@@ -58,22 +58,12 @@ npm run test:e2e                      # ブラウザテスト(ファイルのド
 
 GitHubでリリースを作り、**Publish release** を押すと、そのタグの内容が本番にデプロイされます([deploy.yml](.github/workflows/deploy.yml))。
 CIと同じ確認にすべて通ってから、D1のマイグレーション、デプロイの順に実行します。プレリリースも対象です。下書きの保存だけではデプロイされません。
-`monitor/` は対象外なので、変えたときは `npm run deploy:monitor` を実行してください。
 
 事前に次の設定が必要です。
 
 1. CloudflareでAPIトークンを作る。テンプレート「Edit Cloudflare Workers」に、アカウントの権限「D1: Edit」を加え、対象をこのサイトのアカウントとドメインに絞る
 2. GitHubの Settings → Environments で `production` を作り、デプロイできる対象(Deployment branches and tags)をリリース用のタグ(例: `v*`)に絞る
 3. `production` のEnvironment secretsに `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`(`npx wrangler whoami` で確認できる)を登録する
-
-## 死活監視
-
-サイト本体とは別のWorker(`monitor/`)が5分ごとにトップページを確認し、2回続けて失敗したときと復旧したときにメールで知らせます。
-
-1. Cloudflareの管理画面のEmail Serviceで、送信元のドメインをEmail Sendingに登録する
-2. `npx wrangler kv namespace create mmdc-monitor-state` を実行し、表示された `id` を `monitor/wrangler.jsonc` に書く。`TARGET_URL` と `ALERT_FROM` も環境に合わせる
-3. `npm run deploy:monitor`
-4. `npx wrangler secret put ALERT_TO --config monitor/wrangler.jsonc` で通知先のメールアドレスを登録する
 
 ## 管理者の設定
 

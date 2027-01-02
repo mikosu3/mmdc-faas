@@ -17,7 +17,7 @@ export default defineConfig(async () => ({
     coverage: {
       // Workers上ではv8方式が使えない
       provider: 'istanbul' as const,
-      include: ['src/**/*.{ts,tsx}', 'monitor/**/*.ts'],
+      include: ['src/**/*.{ts,tsx}'],
       reporter: ['text'],
     },
     projects: [
